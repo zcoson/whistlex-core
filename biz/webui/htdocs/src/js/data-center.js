@@ -463,6 +463,17 @@ exports.createCgi = function (url, cancel, post) {
   );
 };
 
+// Network 右键「Save to API」：读取 API 调试集合列表、把 cURL 存入集合
+exports.getApiCollections = createCgi({ url: CGI_URL + 'api-debug/collections' }, GET_CONF);
+// 目标集合通过查询参数 ?collectionId= 指定（请求体不含 collectionId）
+exports.importApiCurl = function (data, callback, collectionId) {
+  var url = CGI_URL + 'api-debug/import-curl';
+  if (collectionId) {
+    url += '?collectionId=' + encodeURIComponent(collectionId);
+  }
+  createCgi({ url: url, contentType: JSON_TYPE }, POST_CONF)(data, callback);
+};
+
 function toLowerCase(str) {
   return String(str == null ? '' : str)
     .trim()

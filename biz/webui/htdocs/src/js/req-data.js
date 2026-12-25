@@ -133,6 +133,7 @@ var contextMenuList = [
       { name: 'Exclude All Matching URLs', action: 'excludeUrl' }
     ]
   },
+  { name: 'Save to API' },
   { name: 'Save' },
   { name: 'Import' },
   { name: 'Export' },
@@ -146,6 +147,74 @@ var contextMenuList = [
 
 var getCellText = function (target) {
   return ((target.attr('data-custom') ? target.attr('title') : target.text()) || '').trim();
+};
+
+// Network 右键「Save to API」：把抓包响应整理成 API 调试请求的一条「返回数据」示例
+var getApiResponse = function (item) {
+  var res = (item && item.res) || {};
+  var rawHeaders = res.headers || {};
+  var rawNames = res.rawHeaderNames || {};
+  var headers = {};
+  util.toKeys(rawHeaders).forEach(function (key) {
+    headers[rawNames[key] || key] = rawHeaders[key];
+  });
+  var isText = util.isText(rawHeaders);
+  var status = Number(res.statusCode) || 0;
+  var duration = item && item.startTime && item.endTime
+    ? Math.max(0, item.endTime - item.startTime) : 0;
+  return {
+    name: status >= 200 && status < 400 ? '成功' : '失败',
+    status: status,
+    statusText: util.getStatusMessage(res),
+    headers: headers,
+    body: isText ? util.getBody(res) : '',
+    size: Number(res.unzipSize || res.size || 0),
+    duration: duration,
+    isText: isText
+  };
+};
+
+// 从 cURL 的 URL 取接口名作为默认请求名，与后端 parseCurl 的命名规则保持一致
+var getApiNameFromCurl = function (curl) {
+  var match = /(?:^|\s)['"]?(https?:\/\/[^\s'"]+)/i.exec(String(curl || ''));
+  if (!match) {
+    return '';
+  }
+  try {
+    var u = new URL(match[1]);
+    return (u.pathname.split('/').filter(Boolean).pop() || u.hostname).slice(0, 40);
+  } catch (e) {
+    return '';
+  }
+};
+
+var getApiCollectionLabel = function (list, c) {
+  var parts = [c.name];
+  var seen = {};
+  seen[c.id] = true;
+  var cur = c;
+  while (cur && cur.parentId && !seen[cur.parentId]) {
+    var parent = null;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === cur.parentId) { parent = list[i]; break; }
+    }
+    if (!parent) break;
+    seen[parent.id] = true;
+    parts.unshift(parent.name);
+    cur = parent;
+  }
+  return parts.join(' / ');
+};
+
+var formatApiResMeta = function (resp) {
+  if (!resp) {
+    return '';
+  }
+  var size = resp.size ? util.getSize(resp.size) : '0';
+  var time = resp.duration >= 1000
+    ? Number((resp.duration / 1000).toFixed(2)) + 's' : resp.duration + 'ms';
+  return '状态 ' + (resp.status || '-') + ' ' + (resp.statusText || '') +
+    ' · ' + size + ' · ' + time;
 };
 
 var preventInputBlur = function (e) {
@@ -478,7 +547,16 @@ var ReqData = React.createClass({
       draggable: true,
       columns: settings.getSelectedColumns(),
       dragger: dragger,
-      sessionsName: ''
+      sessionsName: '',
+      apiCollections: [],
+      apiCollectionId: '',
+      apiName: '',
+      apiNameTouched: false,
+      apiCurl: '',
+      apiResponse: '',
+      apiResMeta: null,
+      apiSaving: false,
+      apiError: ''
     };
   },
   componentDidUpdate: function () {
@@ -996,6 +1074,9 @@ var ReqData = React.createClass({
     case 'Save':
       trigger('saveSessions', getSessions());
       break;
+    case 'Save to API':
+      item && self.showSaveToApi(item);
+      break;
     case 'Abort':
       trigger('abortRequest', item);
       break;
@@ -1279,10 +1360,12 @@ var ReqData = React.createClass({
       treeList[2].disabled = treeList[3].disabled = !hasData;
     }
     var rulesItem = contextMenuList[4];
-    var pluginItem = contextMenuList[10];
+    var pluginItem = contextMenuList[11]; // Others / Plugins
     rulesItem.hide = dataCenter.hideRulesEditor;
     rulesItem.list[5].disabled = disabled;
-    contextMenuList[9].disabled = contextMenuList[7].disabled = clickBlank && !selectedCount;
+    // Save to API / Save / Export 都需要具体的抓包数据
+    contextMenuList[10].disabled = contextMenuList[8].disabled =
+      contextMenuList[7].disabled = clickBlank && !selectedCount;
     util.addPluginMenus(
       pluginItem,
       dataCenter.getNetworkMenus(),
@@ -1495,6 +1578,94 @@ var ReqData = React.createClass({
       collapseAll(node);
       self.setState({});
     }
+  },
+  showSaveToApi: function (item) {
+    var self = this;
+    var curl = util.asCURL(item) || '';
+    var response = getApiResponse(item);
+    // 未开启 HTTPS 抓包时只有 CONNECT 隧道，无法还原成可保存的 http(s) 请求
+    var isTunnel = /^curl\s+-X\s+CONNECT\b/i.test(curl);
+    self.setState({
+      apiCollections: [], apiCollectionId: '', apiCurl: curl,
+      apiName: getApiNameFromCurl(curl), apiNameTouched: false,
+      apiResponse: response.body, apiResMeta: response,
+      apiSaving: false,
+      apiError: isTunnel ? 'CONNECT 隧道请求无法直接保存，可修改 cURL，或在 HTTPS 面板开启 HTTPS 抓包后重试' : ''
+    });
+    self.refs.saveToApi.show();
+    dataCenter.getApiCollections(function (list) {
+      if (!self.refs.saveToApi.isVisible()) {
+        return;
+      }
+      if (!util.isArr(list)) {
+        return self.setState({ apiError: '无法读取集合列表' });
+      }
+      var tunnelTip = /^curl\s+-X\s+CONNECT\b/i.test(self.state.apiCurl)
+        ? 'CONNECT 隧道请求无法直接保存，可修改 cURL，或在 HTTPS 面板开启 HTTPS 抓包后重试' : '';
+      self.setState({
+        apiCollections: list,
+        apiCollectionId: list.length ? list[0].id : '',
+        apiError: tunnelTip || (list.length ? '' : '尚无集合，请先在 API调试 中新建集合')
+      });
+    });
+  },
+  selectApiCollection: function (e) {
+    this.setState({ apiCollectionId: e.target.value, apiError: '' });
+  },
+  changeApiName: function (e) {
+    this.setState({ apiName: e.target.value, apiNameTouched: true, apiError: '' });
+  },
+  changeApiCurl: function (e) {
+    var curl = e.target.value;
+    var patch = { apiCurl: curl, apiError: '' };
+    if (!this.state.apiNameTouched) {
+      patch.apiName = getApiNameFromCurl(curl);
+    }
+    this.setState(patch);
+  },
+  changeApiResponse: function (e) {
+    this.setState({ apiResponse: e.target.value, apiError: '' });
+  },
+  hideSaveToApi: function () {
+    this.refs.saveToApi.hide();
+  },
+  saveToApi: function () {
+    var self = this;
+    var state = self.state;
+    if (state.apiSaving) {
+      return;
+    }
+    if (!state.apiCollectionId) {
+      return message.error('请先选择集合');
+    }
+    var curl = (state.apiCurl || '').trim();
+    if (!curl) {
+      return message.error('cURL 不能为空');
+    }
+    var meta = state.apiResMeta || {};
+    var response = {
+      name: meta.name, status: meta.status, statusText: meta.statusText,
+      headers: meta.headers, body: state.apiResponse || '',
+      size: meta.size, duration: meta.duration
+    };
+    self.setState({ apiSaving: true, apiError: '' });
+    // 请求对象不含 collectionId：目标集合通过查询参数传给 /import-curl
+    dataCenter.importApiCurl(util.strfy({
+      curl: curl,
+      name: (state.apiName || '').trim(), response: response
+    }), function (data, xhr) {
+      self.setState({ apiSaving: false });
+      if (!data) {
+        var err = xhr && xhr.responseJSON && xhr.responseJSON.error;
+        return self.setState({ apiError: (err && err.message) || '保存失败' });
+      }
+      self.refs.saveToApi.hide();
+      var col = null;
+      for (var i = 0; i < (state.apiCollections || []).length; i++) {
+        if (state.apiCollections[i].id === state.apiCollectionId) { col = state.apiCollections[i]; break; }
+      }
+      message.success('已保存到集合「' + (col ? col.name : state.apiCollectionId) + '」');
+    }, state.apiCollectionId);
   },
   saveSessions: function (e) {
     var self = this;
@@ -1710,6 +1881,67 @@ var ReqData = React.createClass({
               onClick={self.saveSessions}
             >
               Save
+            </button>
+          </ModalFooter>
+        </Dialog>
+        <Dialog ref="saveToApi" wstyle="w-choose-type w-save-to-api">
+          <ModalHeader>
+            Save to API
+          </ModalHeader>
+          <div className="modal-body">
+            <label className="w-choose-label w-save-to-api-label">
+              <span className="w-save-to-api-label-text">Collection</span>
+              <select
+                className="form-control"
+                value={state.apiCollectionId}
+                onChange={self.selectApiCollection}
+              >
+                {(state.apiCollections || []).map(function (c) {
+                  return <option key={c.id} value={c.id}>{getApiCollectionLabel(state.apiCollections, c)}</option>;
+                })}
+              </select>
+            </label>
+            <label className="w-choose-label w-save-to-api-label">
+              <span className="w-save-to-api-label-text">Name</span>
+              <input
+                type="text"
+                className="form-control"
+                value={state.apiName || ''}
+                onChange={self.changeApiName}
+                placeholder="请求名称"
+              />
+            </label>
+            <div className="w-api-curl-label">cURL</div>
+            <textarea
+              className="form-control w-api-curl-input"
+              value={state.apiCurl || ''}
+              onChange={self.changeApiCurl}
+              spellCheck="false"
+            />
+            <div className="w-api-curl-label">
+              返回内容
+              <span className="w-api-res-meta">{formatApiResMeta(state.apiResMeta)}</span>
+            </div>
+            <textarea
+              className="form-control w-api-curl-input w-api-res-input"
+              value={state.apiResponse || ''}
+              onChange={self.changeApiResponse}
+              placeholder={state.apiResMeta && !state.apiResMeta.isText ? '（二进制响应，无法作为文本保存）' : '（空响应体）'}
+              spellCheck="false"
+            />
+            {state.apiError ? <div className="w-api-curl-error">{state.apiError}</div> : null}
+          </div>
+          <ModalFooter>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={state.apiSaving}
+              onClick={self.saveToApi}
+            >
+              确定
+            </button>
+            <button type="button" className="btn" onClick={self.hideSaveToApi}>
+              取消
             </button>
           </ModalFooter>
         </Dialog>

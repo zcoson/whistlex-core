@@ -373,3 +373,48 @@
 .w-save-sessions-label .form-control {
   width: 410px!important;
 }
+
+/* Network 右键「Save to API」：选择集合 + 展示/编辑 cURL 与返回内容 */
+.w-choose-type.w-save-to-api .modal-dialog {
+  width: 640px;
+}
+.w-choose-type.w-save-to-api .modal-body {
+  max-height: calc(100vh - 180px);
+  overflow-y: auto;
+}
+.w-choose-type.w-save-to-api .w-save-to-api-label .form-control {
+  width: 480px;
+  margin: 0 0 0 10px;
+}
+.w-save-to-api-label-text {
+  display: inline-block;
+  width: 72px;
+}
+.w-api-curl-label {
+  margin: 10px 0 5px;
+  font-weight: bold;
+  white-space: normal;
+}
+.w-api-res-meta {
+  font-weight: normal;
+  color: var(--c-disabled);
+  margin-left: 10px;
+  font-size: 12px;
+}
+.w-api-curl-input {
+  width: 100%;
+  height: 150px;
+  resize: vertical;
+  font-family: Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.w-api-res-input {
+  height: 150px;
+}
+.w-api-curl-error {
+  color: var(--c-error);
+  margin-top: 6px;
+  white-space: normal;
+  word-break: break-all;
+}

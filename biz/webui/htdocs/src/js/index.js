@@ -16,6 +16,7 @@ var RecordBtn = require('./record-btn');
 var EditorSettings = require('./editor-settings');
 var NetworkSettings = require('./network-settings');
 var Plugins = require('./plugins');
+var apidebug = require('./apidebug');
 var dataCenter = require('./data-center');
 var util = require('./util');
 var protocols = require('./protocols');
@@ -76,7 +77,7 @@ var showTreeView;
 var dataUrl;
 var setFilterImport;
 var handleDataUrl;
-var TABS = ['network', 'rules', 'values', 'plugins'];
+var TABS = ['network', 'rules', 'values', 'apidebug', 'plugins'];
 var TEXT_SUFFIX_RE = /[\w-]\.(?:txt|csv|tsv|json|xml|yaml|yml|ini|conf|log|html|htm|css|js|py|java|c|cpp|h|sh|php|sql|md|markdown|rtf|tex|bib|vcf)(>)?$/i;
 var findDOMNode = ReactDOM.findDOMNode;
 var getHideStyle = util.getHideStyle;
@@ -482,6 +483,8 @@ var Index = React.createClass({
     } else if (pageName.indexOf('plugins') != -1) {
       state.hasPlugins = true;
       state.name = 'plugins';
+    } else if (pageName.indexOf('apidebug') != -1) {
+      state.name = 'apidebug';
     } else {
       state.hasNetwork = true;
       state.name = 'network';
@@ -923,6 +926,8 @@ var Index = React.createClass({
       self.showValues();
     } else if (pageName.indexOf('plugins') != -1) {
       self.showPlugins();
+    } else if (pageName.indexOf('apidebug') != -1) {
+      self.showApidebug();
     } else {
       self.showNetwork();
     }
@@ -941,6 +946,7 @@ var Index = React.createClass({
     if (!self.hideValues) {
       tabs.push('values');
     }
+    tabs.push('apidebug');
     if (!self.hidePlugins) {
       tabs.push('plugins');
     }
@@ -970,6 +976,9 @@ var Index = React.createClass({
     case 'plugins':
       self.showPlugins();
       break;
+    case 'apidebug':
+      self.showApidebug();
+      break;
     }
   },
   onCloseChooseFileType: function() {
@@ -977,6 +986,7 @@ var Index = React.createClass({
   },
   componentDidMount: function () {
     var self = this;
+    apidebug.mount(findDOMNode(self.refs.apidebugRoot));
     var clipboard = new Clipboard('.w-copy-text');
 
     clipboard.on('error', showCopyFailed);
@@ -1122,6 +1132,9 @@ var Index = React.createClass({
         }, 600);
       }
       self.showPlugins();
+    });
+    addEvent('showApidebug', function () {
+      self.showApidebug();
     });
     addEvent('disableAllPlugins', self.disableAllPlugins);
     addEvent('disableAllRules', self.disableAllRules);
@@ -2292,6 +2305,14 @@ var Index = React.createClass({
 
     addEvent('checkAtBottom', atBottom);
   },
+  showApidebug: function () {
+    var self = this;
+    if (self.state.name != 'apidebug') {
+      self.setMenuOptionsState();
+    }
+    self.setState({ name: 'apidebug' });
+    changePageName('apidebug');
+  },
   showPlugins: function (e) {
     var self = this;
     if (self.state.name != 'plugins') {
@@ -3300,9 +3321,13 @@ var Index = React.createClass({
   },
   showRulesSettings: function () {
     this.refs.rulesSettings.show();
+    // 数据保存目录设置集成在这个弹窗内，复用 apidebug/settings.js 的面板
+    apidebug.mountSettings(document.querySelector('.w-rules-settings .w-rules-data-dir'));
   },
   showValuesSettings: function () {
     this.refs.valuesSettings.show();
+    // 与 rules / apidebug 的 Settings 保持一致：同一份数据保存目录设置
+    apidebug.mountSettings(document.querySelector('.w-values-settings .w-values-data-dir'));
   },
   toggleLeftMenu: function () {
     var showLeftMenu = !this.state.showLeftMenu;
@@ -3360,6 +3385,11 @@ var Index = React.createClass({
   showSettings: function () {
     var self = this;
     var pageName = self.state.name;
+    if (pageName === 'apidebug') {
+      // 数据保存目录已集成在 Rules Settings 弹窗里
+      self.showRulesSettings();
+      return;
+    }
     if (pageName === 'rules') {
       self.showRulesSettings();
       return;
@@ -3929,6 +3959,7 @@ var Index = React.createClass({
     var isRules = name == 'rules';
     var isValues = name == 'values';
     var isPlugins = name == 'plugins';
+    var isApidebug = name == 'apidebug';
     var isEditor = isRules || isValues;
     var editMenuStyle = getHideStyle(!isEditor);
     var importMenuStyle = getHideStyle(isPlugins);
@@ -4148,6 +4179,15 @@ var Index = React.createClass({
               onClick={self.showValues}
               onClickOption={self.showAndActiveValues}
             />
+          </div>
+          <div className="w-nav-menu w-menu-wrapper">
+            <a
+              onClick={self.showApidebug}
+              className={'w-apidebug-menu' + getSelectedClass(isApidebug)}
+              draggable="false"
+            >
+              <Icon name="send" />API调试
+            </a>
           </div>
           <div
             style={pluginsStyle}
@@ -4492,6 +4532,14 @@ var Index = React.createClass({
               </i>
             </a>
             <a
+              onClick={self.showApidebug}
+              className={'w-apidebug-menu' + getSelectedClass(isApidebug)}
+              draggable="false"
+            >
+              <Icon name="send" />
+              <i className="w-name">API调试</i>
+            </a>
+            <a
               onClick={self.showPlugins}
               className={'w-plugins-menu' + getSelectedClass(isPlugins)}
               style={pluginsStyle}
@@ -4548,6 +4596,10 @@ var Index = React.createClass({
               hide={!isPlugins}
             />
           ) : null}
+          <div
+            className={'w-apidebug fill' + util.getHide(!isApidebug)}
+            ref="apidebugRoot"
+          />
         </div>
         <Dialog ref="rulesSettings" wstyle="w-rules-settings">
           <div className="modal-body">
@@ -4588,6 +4640,8 @@ var Index = React.createClass({
                 </label>
               </p>
             )}
+            {/* 默认数据目录设置：复用 apidebug/settings.js 面板，whistle 原有设置项不受影响 */}
+            <div className="w-global-settings w-rules-data-dir" />
           </div>
           <ModalFooter>
             {renderBtn(self.importRulesSettings, 'Import')}
@@ -4623,6 +4677,8 @@ var Index = React.createClass({
                 Show fold gutter
               </label>
             </p>
+            {/* 默认数据目录设置：与 rules / apidebug 的 Settings 保持一致 */}
+            <div className="w-global-settings w-values-data-dir" />
           </div>
           <ModalFooter>
             {renderBtn(self.importValuesSettings, 'Import')}

@@ -546,6 +546,10 @@ app.get('/cgi-bin/compose-data', sendToService);
 app.all('/cgi-bin/saved/*', sendToService);
 app.all('/cgi-bin/temp/*', sendToService);
 app.get('/cgi-bin/history', sendToService);
+// API 调试面板的后端接口（随 whistle WebUI 一起启动）
+app.use('/cgi-bin/api-debug', require('./api-debug/router'));
+// 全局设置：统一的数据保存目录（rules/values/properties/certs/api-debug）
+app.use('/cgi-bin/global-settings', require('./global-settings/router'));
 function sendText(req, res, text) {
   sendGzipText(req, res, {
     'Content-Type': 'text/plain; charset=utf-8'
@@ -696,7 +700,20 @@ function init(proxy) {
   setProxy(proxy);
 }
 
-app.use(express.static(path.join(__dirname, '../htdocs'), {maxAge: 600000}));
+// 「API调试」面板是独立挂载、改动频繁的静态资源，禁用强缓存（仍走 ETag/Last-Modified 协商），
+// 否则会命中全局 10 分钟 max-age，浏览器一直加载旧的 app.js / style.css。
+app.use('/apidebug', express.static(path.join(__dirname, '../htdocs/apidebug'), {maxAge: 0}));
+
+app.use(express.static(path.join(__dirname, '../htdocs'), {
+  maxAge: 600000,
+  // 主 bundle 由 webpack 产出、改动频繁，禁用强缓存（仍走 ETag / Last-Modified 协商），
+  // 否则 10 分钟 max-age 会让浏览器一直加载旧的 WebUI。
+  setHeaders: function (res, filePath) {
+    if (/[\\/]js[\\/]index\.js$/.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=0');
+    }
+  }
+}));
 
 exports.init = init;
 exports.setupServer = function(server) {

@@ -1,0 +1,356 @@
+/* 「API调试」面板样式
+ * 与 whistle WebUI 保持同一套设计语言：Bootstrap 3 紧凑控件 + base.css 主题变量。
+ * 所有选择器限定在 .w-apidebug 内，避免污染 whistle 全局样式；
+ * 颜色一律使用 whistle 的变量，因此自动跟随 light / dark 主题。
+ * 右侧请求 / 响应区按较松的垂直节奏排布（行高 28~30px、块内上下留白 8~12px），
+ * 左侧集合 / 环境 / 历史列表仍保持 whistle 抓包列表的紧凑密度。
+ */
+.w-apidebug {
+  font-size: var(--f-size);
+  color: var(--c-heavy);
+  background: var(--b-default);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.w-apidebug * { box-sizing: border-box; }
+.w-apidebug input, .w-apidebug select, .w-apidebug textarea {
+  font-size: var(--f-size);
+  color: var(--c-thin);
+  background: var(--b-default);
+  border: var(--v-border);
+  border-radius: 2px;
+  padding: 0 8px;
+  outline: none;
+}
+.w-apidebug textarea { resize: vertical; display: block; padding: 8px 10px; }
+.w-apidebug input:focus, .w-apidebug select:focus, .w-apidebug textarea:focus {
+  border-color: var(--c-link);
+  box-shadow: 0 0 0 2px var(--s-fc);
+}
+.w-apidebug .hidden { display: none !important; }
+
+/* 按钮：复用 whistle 已加载的 bootstrap .btn / override.css 主题，仅统一紧凑尺寸 */
+.w-apidebug .btn { padding: 6px 12px; font-size: var(--f-size); line-height: 20px; border-radius: 2px; }
+.w-apidebug .btn-mini { padding: 0 6px; height: 22px; line-height: 20px; font-size: 11px; font-weight: normal; }
+.w-apidebug .btn-block { width: 100%; margin-bottom: 4px; }
+
+/* 布局：细边框分栏，不用圆角卡片与大留白 */
+.w-apidebug .layout { display: flex; flex: 1; min-height: 0; }
+.w-apidebug .sidebar {
+  width: 240px; flex: 0 0 240px;
+  background: var(--b-default);
+  border-right: var(--v-border);
+  display: flex; flex-direction: column;
+}
+.w-apidebug .content { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--b-default); }
+
+/* 标签条：与 .w-menu-selected / .w-com-tabs .w-active 一致的选中态
+ * 高度固定 31px（border-box，内容区 30px + 1px 底边框），与右侧 .panel-title 严格等高。
+ * .tab 填满 30px 内容区，选中块与右侧标题条可见高度一致。
+ */
+.w-apidebug .tabs { display: flex; height: 31px; border-bottom: var(--v-border); background: var(--b-title); }
+.w-apidebug .tab {
+  padding: 0 14px; height: 30px; line-height: 30px;
+  background: transparent; border: none; border-radius: 0;
+  cursor: pointer; color: var(--c-thin); font-size: var(--f-size);
+}
+.w-apidebug .tab:hover { background: var(--b-btn-hover); color: var(--c-link); }
+.w-apidebug .tab.active { background: var(--b-active); color: var(--c-default); }
+.w-apidebug .sub-tabs { background: var(--b-bar); }
+.w-apidebug .sub-tabs .tab { flex: none; height: 30px; line-height: 30px; padding: 0 14px; }
+/* 侧栏列表：与 whistle rules / values 的 .w-list-left 同款
+ * 分组行 --b-heavy 灰底 + ▾ + (N)；选中项 --c-link 蓝底白字；普通项白底 + 底边框，行高 32px */
+.w-apidebug .side-body { flex: 1; overflow: auto; padding: 0; background: var(--b-default); }
+.w-apidebug .side-body > .btn-block { width: calc(100% - 12px); margin: 4px 6px; }
+.w-apidebug .side-body > .inline-box { padding: 6px 10px 8px; }
+
+.w-apidebug .group-title {
+  display: flex; align-items: center;
+  height: 32px; line-height: 32px; padding: 0 6px 0 5px;
+  border-bottom: var(--v-border);
+  background: var(--b-heavy); color: var(--c-heavy);
+  font-size: var(--f-size); cursor: default;
+}
+.w-apidebug .group-title:hover { color: var(--c-default); }
+.w-apidebug .item {
+  display: flex; align-items: center; gap: 4px;
+  height: 32px; line-height: 32px; padding: 0 6px 0 5px;
+  border-bottom: var(--v-border);
+  background: var(--b-default); color: var(--c-default); cursor: pointer;
+  white-space: nowrap; overflow: hidden;
+}
+.w-apidebug .item:hover { background: var(--b-hover); color: var(--c-link); }
+.w-apidebug .item.active { background: var(--c-link) !important; color: var(--c-active) !important; }
+.w-apidebug .item.active .method { color: var(--c-active) !important; }
+.w-apidebug .item .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-apidebug .item .method, .w-apidebug .history-item .method {
+  font-size: 11px; font-weight: bold; color: var(--c-link); flex: none;
+}
+/* 请求列表的方法列：宽方法（DELETE / OPTIONS 等）按内容自适应不截断，
+ * 短方法（GET / POST 等）统一按最小宽度对齐，方法标签与请求名之间只留 4px */
+.w-apidebug .item .method {
+  min-width: 30px; width: auto; white-space: nowrap;
+}
+.w-apidebug .history-item .method { width: 46px; }
+/* 与 whistle 抓包列表一致：按 HTTP 方法着色（GET 用绿色 --c-ok，与 POST 蓝色 --c-post 区分） */
+.w-apidebug .item .method-get { color: var(--c-ok); }
+.w-apidebug .item .method-post { color: var(--c-post); }
+.w-apidebug .item .method-put { color: var(--c-put); }
+.w-apidebug .item .method-patch { color: var(--c-patch); }
+.w-apidebug .item .method-delete { color: var(--c-del); }
+.w-apidebug .item .method-head { color: var(--c-head); }
+.w-apidebug .item .method-options { color: var(--c-options); }
+.w-apidebug .empty { color: var(--c-disabled); text-align: center; padding: 18px 8px; font-size: var(--f-size); }
+
+.w-apidebug .history-item { border-bottom: var(--v-border); padding: 4px 10px; cursor: pointer; background: var(--b-default); }
+.w-apidebug .history-item:hover { background: var(--b-hover); color: var(--c-link); }
+.w-apidebug .history-item .line { display: flex; gap: 8px; align-items: center; line-height: 18px; }
+.w-apidebug .history-item .url { color: var(--c-gray); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 请求 / 响应面板：紧凑标题条 + 细边框，右侧行高与留白统一放宽 */
+.w-apidebug .pane { background: var(--b-default); border-bottom: var(--v-border); display: flex; flex-direction: column; min-height: 0; }
+.w-apidebug .request-pane { flex: 0 0 auto; }
+.w-apidebug .response-pane { flex: 1; min-height: 180px; border-bottom: none; }
+.w-apidebug .panel-title {
+  height: 31px; line-height: 30px; padding: 0 10px;
+  border-bottom: var(--v-border); background: var(--b-bar);
+  font-weight: bold; display: flex; align-items: center; gap: 8px;
+}
+.w-apidebug .meta { font-weight: normal; color: var(--c-gray); font-size: var(--f-size); flex: 1; }
+/* 请求行：所有控件严格等高（含「发送」「保存请求」按钮），按钮不被输入框挤压 */
+.w-apidebug .request-bar { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-bottom: var(--v-border); }
+.w-apidebug .request-bar > * { height: 28px; flex: none; }
+.w-apidebug .request-bar select { width: 84px; }
+.w-apidebug .request-bar input { flex: 1; min-width: 0; }
+.w-apidebug .request-bar .btn { line-height: 26px; padding: 0 12px; white-space: nowrap; }
+.w-apidebug .editor {
+  width: 100%; min-height: 110px; border: none; border-bottom: var(--v-border);
+  border-radius: 0; padding: 9px 10px; resize: vertical;
+  font-family: consolas, monospace; font-size: 12px;
+}
+/* 保存行常驻顶部：所有控件（含两个按钮）严格等高 28px */
+.w-apidebug .save-box { padding: 9px 10px; display: flex; gap: 8px; align-items: center; background: var(--b-bar); border-bottom: var(--v-border); }
+.w-apidebug .save-box > * { height: 28px; }
+.w-apidebug .save-box input { flex: 1; min-width: 0; }
+.w-apidebug .save-box .btn { padding: 0 12px; line-height: 26px; white-space: nowrap; }
+.w-apidebug .response-view {
+  margin: 0; padding: 12px 10px; overflow: auto; flex: 1;
+  white-space: pre-wrap; word-break: break-all; line-height: 1.6;
+  font-family: consolas, monospace; font-size: 12px; color: var(--c-heavy); background: var(--b-default);
+}
+
+/* 提示条沿用 bootstrap alert 观感 */
+.w-apidebug .toast {
+  position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; border: var(--v-border); border-radius: 2px;
+  background: var(--b-default); color: var(--c-heavy);
+  box-shadow: 0 6px 9pt var(--s-rgba15); z-index: var(--z-modal);
+}
+.w-apidebug .toast.error { background: var(--b-error); color: var(--c-danger); border-color: var(--c-danger); }
+
+/* 环境选择、请求参数 / Body 编辑器、集合与环境的内联编辑 */
+.w-apidebug .env-select { height: 24px; font-size: var(--f-size); border: var(--v-border); background: var(--b-default); color: var(--c-thin); border-radius: 2px; padding: 0 4px; max-width: 160px; margin-right: 4px; }
+.w-apidebug .req-panel { padding: 10px; }
+.w-apidebug .req-panel .editor { min-height: 100px; border: var(--v-border); border-radius: 0; }
+.w-apidebug .body-bar { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: var(--b-bar); border-bottom: var(--v-border); }
+.w-apidebug .body-bar select { height: 26px; font-size: var(--f-size); }
+.w-apidebug .file-box { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
+.w-apidebug .file-box input[type=file], .w-apidebug .kv input[type=file] { border: none; background: transparent; padding: 0; font-size: 11px; max-width: 150px; }
+
+.w-apidebug .kv { max-height: 240px; overflow: auto; }
+.w-apidebug .kv-table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 8px; }
+/* 列宽：勾选/删除列固定 28px；Value 列占剩余宽度（最宽）；Key 次之；备注列最窄 */
+.w-apidebug .kv-table .kv-col-c { width: 28px; }
+.w-apidebug .kv-table .kv-col-key { width: 22%; }
+.w-apidebug .kv-table .kv-col-key-narrow { width: 18%; }
+.w-apidebug .kv-table .kv-col-type { width: 68px; }
+.w-apidebug .kv-table .kv-col-value { width: auto; }
+.w-apidebug .kv-table .kv-col-remark { width: 14%; }
+.w-apidebug .kv-table th, .w-apidebug .kv-table td { border: var(--v-border); padding: 5px 6px; text-align: left; font-weight: normal; font-size: var(--f-size); }
+.w-apidebug .kv-table th { background: var(--b-bar); color: var(--c-gray); }
+.w-apidebug .kv-table .kv-c { width: 28px; text-align: center; }
+.w-apidebug .kv-table input[type=text], .w-apidebug .kv-table input:not([type]), .w-apidebug .kv-table .kv-key, .w-apidebug .kv-table .kv-value, .w-apidebug .kv-table .kv-remark, .w-apidebug .kv-table select {
+  width: 100%; height: 26px; font-size: var(--f-size); padding: 0 6px;
+  border: var(--v-border); border-radius: 2px; background: var(--b-default); color: var(--c-thin);
+}
+.w-apidebug .kv-table .kv-type { width: 100%; }
+.w-apidebug .kv-filename { font-size: 11px; color: var(--c-gray); margin-left: 4px; }
+.w-apidebug .kv-table td.kv-c:last-child { padding: 5px 2px; }
+.w-apidebug .kv-table .del.kv-del {
+  opacity: 1; visibility: visible; display: inline-block; cursor: pointer;
+  border: none; background: none;
+  font-size: 13px; line-height: 18px; padding: 0 3px; color: var(--c-gray);
+}
+.w-apidebug .kv-table .kv-del:hover { color: var(--c-error); }
+/* KV 工具栏与导入框：Params / form-data / urlencoded 可粘贴 JSON 或 key:value */
+.w-apidebug .kv-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.w-apidebug .kv-import-box { margin: 0 0 8px; }
+.w-apidebug .kv-import-input {
+  width: 100%; min-height: 76px; padding: 5px 6px;
+  font-family: consolas, monospace; font-size: 11px; line-height: 1.5;
+}
+.w-apidebug .kv-import-box .inline-box { padding: 5px 0 0; }
+
+.w-apidebug .inline-box { display: flex; gap: 4px; padding: 6px 0 8px; }
+.w-apidebug .inline-box input { flex: 1; min-width: 0; height: 24px; }
+/* 重命名输入框：集合 / 环境 / 请求共用，由右键菜单触发 */
+.w-apidebug .col-name, .w-apidebug .env-rename-input, .w-apidebug .item-name {
+  flex: 1; min-width: 0; height: 20px; font-size: var(--f-size);
+  border: var(--v-border); background: var(--b-default); color: var(--c-heavy); padding: 0 3px;
+}
+/* 列表项默认只读，与 rules / values 一样通过右键菜单操作 */
+.w-apidebug .col-name-text, .w-apidebug .env-name-text {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: inherit; padding: 0 3px;
+}
+.w-apidebug .group-title[data-ctx], .w-apidebug .item[data-ctx], .w-apidebug .env-item[data-ctx],
+.w-apidebug .group-title .col-name-text, .w-apidebug .env-row .env-name-text,
+.w-apidebug-ctx-menu .w-ctx-item { cursor: pointer; }
+.w-apidebug .group-title .btn-mini { flex: none; }
+.w-apidebug .group-title .meta { flex: none; color: var(--c-thin); font-size: 10px; }
+.w-apidebug .confirm { color: var(--c-error); border-color: var(--c-error); }
+
+/* 环境列表：同样是白底行 + 蓝底白字的选中行 */
+.w-apidebug .env-item { border-bottom: var(--v-border); background: var(--b-default); color: var(--c-default); }
+.w-apidebug .env-item.env-active { background: var(--c-link) !important; color: var(--c-active) !important; }
+.w-apidebug .env-item.env-active .meta { color: var(--c-active); opacity: .85; }
+.w-apidebug .env-row { display: flex; align-items: center; gap: 4px; height: 32px; line-height: 32px; padding: 0 6px 0 5px; }
+.w-apidebug .env-row .meta { flex: none; font-size: 10px; }
+.w-apidebug .env-tip { color: var(--c-gray); font-size: 11px; padding: 6px 5px; line-height: 1.5; }
+/* 右侧环境变量详情面板：点环境项后替换请求/响应区，样式沿用同一套标题条与 KV 表格 */
+.w-apidebug .env-pane { flex: 1; min-height: 0; border-bottom: none; }
+.w-apidebug .env-pane .panel-title .btn-mini { margin-left: auto; }
+.w-apidebug .env-pane-body { flex: 1; min-height: 0; overflow: auto; padding: 10px; }
+.w-apidebug .env-item.env-selected:not(.env-active) { background: var(--b-mark); }
+
+/* 集合折叠、导入 cURL 子面板（均由右键菜单触发） */
+.w-apidebug .col-toggle { border: none; background: none; cursor: pointer; color: inherit; opacity: .6; padding: 0 2px; font-size: 10px; width: 14px; flex: none; line-height: 32px; }
+.w-apidebug .col-toggle:hover { color: var(--c-link); opacity: 1; }
+.w-apidebug .curl-box { padding: 0 6px 8px 5px; background: var(--b-bar); border-bottom: var(--v-border); }
+.w-apidebug .col-children > .empty { padding: 8px 6px 8px 5px; text-align: left; }
+.w-apidebug .curl-input { width: 100%; min-height: 76px; padding: 5px 6px; font-family: consolas, monospace; font-size: 11px; line-height: 1.5; }
+.w-apidebug .curl-box .inline-box { padding: 5px 0 0; }
+
+/* 返回数据（响应示例）条：多个示例可点击回放，无内容时不占高度 */
+.w-apidebug .res-examples {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px;
+  padding: 5px 10px; background: var(--b-bar); border-bottom: var(--v-border);
+}
+.w-apidebug .ex-label { color: var(--c-gray); font-size: 11px; flex: none; }
+.w-apidebug .ex-chip {
+  display: inline-flex; align-items: center; gap: 2px; height: 20px;
+  padding: 0 3px 0 7px; font-size: 11px; cursor: pointer;
+  border: var(--v-border); border-radius: 2px; background: var(--b-default); color: var(--c-thin);
+}
+.w-apidebug .ex-chip:hover { border-color: var(--c-link); color: var(--c-link); }
+.w-apidebug .ex-chip.active { background: var(--b-mark); color: var(--c-active); border-color: var(--c-link); }
+.w-apidebug .ex-del {
+  border: none; background: none; cursor: pointer; color: var(--c-gray);
+  padding: 0 2px; font-size: 13px; line-height: 18px;
+}
+.w-apidebug .ex-del:hover, .w-apidebug .ex-del.confirm { color: var(--c-error); }
+.w-apidebug .ex-name { height: 22px; width: 130px; font-size: var(--f-size); }
+
+/* 集合 → 请求层级：与 whistle 列表一致，前面不留缩进空白、不画引导线 */
+.w-apidebug .col-children { margin: 0; padding: 0; }
+
+/* ============ 数据保存目录设置面板（.w-global-settings 容器）============
+ * 面板挂在 Rules / Values Settings 弹窗内，样式限定在该容器内，
+ * 不覆盖也不改动 network 等 whistle 原有设置的任何样式。
+ */
+.w-global-settings .ads-form {
+  font-size: var(--f-size);
+  color: var(--c-heavy);
+  min-width: 420px;
+  max-width: 640px;
+}
+.w-global-settings .ads-row { display: flex; align-items: center; gap: 10px; }
+.w-global-settings .ads-label { flex: none; width: 92px; margin: 0; font-weight: normal; color: var(--c-thin); }
+.w-global-settings .ads-input {
+  flex: 1; min-width: 0; height: 28px; padding: 0 8px;
+  font-size: var(--f-size); color: var(--c-thin); background: var(--b-default);
+  border: var(--v-border); border-radius: 2px; outline: none;
+}
+.w-global-settings .ads-input:focus { border-color: var(--c-link); box-shadow: 0 0 0 2px var(--s-fc); }
+.w-global-settings .ads-input:disabled { background: var(--b-bar); color: var(--c-gray); }
+.w-global-settings .ads-hint {
+  margin: 10px 0 8px; padding: 8px 10px; line-height: 1.7;
+  color: var(--c-gray); background: var(--b-bar); border: var(--v-border); border-radius: 2px;
+}
+.w-global-settings .ads-meta { color: var(--c-gray); font-size: 11px; line-height: 20px; word-break: break-all; }
+.w-global-settings .ads-meta code {
+  color: var(--c-thin); background: transparent; padding: 0; font-family: consolas, monospace; font-size: 11px;
+}
+.w-global-settings .ads-msg { min-height: 20px; line-height: 20px; font-size: 11px; margin-top: 4px; }
+.w-global-settings .ads-msg.ads-ok { color: var(--c-link); }
+.w-global-settings .ads-msg.ads-error { color: var(--c-error); }
+.w-global-settings .ads-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.w-global-settings .ads-actions .btn { padding: 4px 12px; font-size: var(--f-size); line-height: 20px; border-radius: 2px; }
+.w-global-settings .ads-tip { color: var(--c-gray); font-size: 11px; }
+.w-global-settings .hidden { display: none !important; }
+
+/* 全局设置：模块目录清单 */
+.w-global-settings .ads-section-title {
+  margin: 10px 0 4px; font-size: var(--f-size); color: var(--c-thin); font-weight: bold;
+}
+.w-global-settings .ads-modules { border: var(--v-border); border-radius: 2px; margin-bottom: 8px; }
+.w-global-settings .ads-module {
+  display: flex; align-items: center; gap: 10px;
+  padding: 3px 8px; line-height: 20px; border-bottom: var(--v-border);
+}
+.w-global-settings .ads-module:last-child { border-bottom: none; }
+.w-global-settings .ads-module-name { flex: none; width: 130px; color: var(--c-thin); }
+.w-global-settings .ads-module-path {
+  color: var(--c-gray); background: transparent; padding: 0;
+  font-family: consolas, monospace; font-size: 11px; word-break: break-all;
+}
+
+/* ============ 数据目录设置：集成到 Rules Settings 弹窗（宽 500px）============
+ * 面板由 settings.js 动态注入 .w-rules-data-dir，复用上面 .w-global-settings 的样式，
+ * 这里只做窄弹窗适配，不改 whistle 原有 editor-settings 的任何规则。
+ */
+.w-rules-settings .w-rules-data-dir {
+  border-top: var(--v-border);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.w-rules-settings .ads-form { min-width: 0; max-width: none; width: 100%; }
+.w-rules-settings .ads-label { width: 82px; }
+.w-rules-settings .ads-hint { margin: 8px 0 6px; padding: 6px 8px; line-height: 1.6; }
+.w-rules-settings .ads-section-title { margin: 8px 0 3px; }
+.w-rules-settings .ads-module { gap: 6px; padding: 2px 6px; }
+.w-rules-settings .ads-module-name { width: 104px; }
+.w-rules-settings .ads-module-path { font-size: 10px; }
+.w-rules-settings .ads-meta { line-height: 18px; }
+.w-rules-settings .ads-tip { display: none; }
+
+/* ============ values Settings 弹窗：与 rules 完全一致的数据目录面板 ============ */
+.w-values-settings .w-values-data-dir {
+  border-top: var(--v-border);
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.w-values-settings .ads-form { min-width: 0; max-width: none; width: 100%; }
+.w-values-settings .ads-label { width: 82px; }
+.w-values-settings .ads-hint { margin: 8px 0 6px; padding: 6px 8px; line-height: 1.6; }
+.w-values-settings .ads-section-title { margin: 8px 0 3px; }
+.w-values-settings .ads-module { gap: 6px; padding: 2px 6px; }
+.w-values-settings .ads-module-name { width: 104px; }
+.w-values-settings .ads-module-path { font-size: 10px; }
+.w-values-settings .ads-meta { line-height: 18px; }
+.w-values-settings .ads-tip { display: none; }
+
+/* ============ 集合 / 环境右键菜单（复用 whistle WebUI 的 w-ctx-menu 主题） ============
+ * 菜单节点挂在 body 上，因此选择器以 .w-apidebug-ctx-menu 为根，不能限定在 .w-apidebug 内。
+ * 尺寸、边框、hover、禁用态、字色全部沿用主界面 context-menu.css 的变量。
+ */
+.w-apidebug-ctx-menu .w-ctx-list { min-width: 130px; }
+.w-apidebug-ctx-menu .w-ctx-item { font-size: var(--f-size); color: var(--c-heavy); }
+.w-apidebug-ctx-menu .w-ctx-item-tt { cursor: pointer; }
+.w-apidebug-ctx-menu .w-ctx-sub-list:hover > .w-ctx-list,
+.w-apidebug-ctx-menu .w-ctx-sub-list[data-show] > .w-ctx-list { display: block; width: auto; }
+.w-apidebug-ctx-menu .w-ctx-sub-list > .glyphicon-play { margin-left: 10px; }
+.w-apidebug-ctx-menu .w-ctx-confirm label { color: var(--c-error); font-weight: bold; }
